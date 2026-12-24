@@ -2,7 +2,7 @@ name: Render Kindle dashboard
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -21,34 +21,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Restore weather cache
-        uses: actions/cache/restore@v4
-        with:
-          path: kindle-dashboard/server/.weather-cache.json
-          key: weather-cache-${{ github.run_id }}
-          restore-keys: |
-            weather-cache-
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - run: pip install pillow
-
-      - name: Render both screens
+      - name: Render both screens (retry on network hiccups)
         run: |
           mkdir site
-          python kindle-dashboard/server/dashboard.py --once site/today.png
-          python kindle-dashboard/server/dashboard.py --once site/10d.png --view 10d
+          for i in 1 2 3 4; do python kindle-dashboard/server/dashboard.py --once site/today.png --strict && break; echo "retry $i"; sleep 20; done
+          for i in 1 2 3 4; do python kindle-dashboard/server/dashboard.py --once site/10d.png --view 10d --strict && break; echo "retry $i"; sleep 20; done
+          test -s site/today.png && test -s site/10d.png
           echo '<!doctype html><img src="today.png" width="300"> <img src="10d.png" width="300">' > site/index.html
-
-      - name: Save weather cache
-        uses: actions/cache/save@v4
-        with:
-          path: kindle-dashboard/server/.weather-cache.json
-          key: weather-cache-${{ github.run_id }}
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
